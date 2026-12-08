@@ -21,7 +21,10 @@ The target genre (urban romance / "wife-chasing crematorium" stories) rewards bo
 
 ## What's in this repo
 
-- `chapter-prompt-example.md` — a full worked chapter-drafting prompt (character cards, outline and chapter outline pre-filled), from the template set covering hook scoring, character cards, outlines, chapter drafting, consistency checks and de-AI editing
+- `hooks-10-scored.md` — 10 candidate hooks scored on outrageousness, writability and emotional intensity
+- `character-card-example.md` — worked character cards (secret, bottom line, signature lines per character)
+- `outline-example.md` — six-beat story outline plus 7 chapter outlines
+- `chapter-prompt-example.md` — a full chapter-drafting prompt with cards and outlines pre-filled
 - A worked example: the first story produced with this pipeline ("The Full-Time Wife with Three Property Certificates") is in drafting, chapter 3 underway
 
 ## Roadmap
