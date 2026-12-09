@@ -32,3 +32,8 @@ The target genre (urban romance / "wife-chasing crematorium" stories) rewards bo
 - Automated consistency checks across chapters (names, timelines, objects)
 - Parallel drafting of multiple candidate chapters with scoring
 - A small workbench UI to manage hooks, cards, and drafts in one place
+
+
+## Case study
+
+[The Landlady's Ledger](case-study-landladys-ledger.md) — the full 8-step workflow run: 7 chapters / 10,314 hanzi, then a 12,163-hanzi first-person adaptation, with `qc_check.py` verifying banned words and every ledger identity.
