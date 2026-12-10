@@ -1,0 +1,60 @@
+# run_all.py — 工作台冒烟/回归测试（迭代第1轮·抖音猎取卡13）
+# 每次迭代（新插件/改脚本/换规则）后跑：固定夹具 + 期望结果，退化即报错。
+# 用法：python3 回归测试/run_all.py（在工作台目录运行）
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+根 = Path(__file__).resolve().parent.parent
+夹具 = Path(__file__).resolve().parent / "夹具"
+
+
+def 跑(命令: list[str]) -> tuple[int, str]:
+    r = subprocess.run([sys.executable] + 命令, cwd=根, capture_output=True, text=True, encoding="utf-8")
+    return r.returncode, r.stdout + r.stderr
+
+
+用例 = [
+    # (名称, 命令, 期望退出码, 输出须含)
+    ("qc_protected 拦截被改数字", ["qc_protected.py", "回归测试/夹具/正文-干净.md", "回归测试/夹具/受保护清单.md"], 1, "九十九万"),
+    ("qc_assert 确定性全过+MANUAL", ["qc_assert.py", "回归测试/夹具/正文-干净.md", "回归测试/夹具/断言清单.md"], 0, "MANUAL"),
+    ("qc_rewrite 短文本换词只WARN", ["qc_rewrite.py", "回归测试/夹具/正文-干净.md", "回归测试/夹具/改后-换词.md"], 0, "原地换词"),
+    ("qc_rewrite 长文本换词BLOCK", ["qc_rewrite.py", "回归测试/夹具/正文-长.md", "回归测试/夹具/改后-长换词.md"], 1, "原地换词"),
+    ("qc_rewrite 润色模式不BLOCK", ["qc_rewrite.py", "回归测试/夹具/正文-长.md", "回归测试/夹具/改后-长换词.md", "--polish"], 0, "WARN"),
+    ("qc_protected 标点改动拦截", ["qc_protected.py", "回归测试/夹具/正文-标点改动.md", "回归测试/夹具/受保护清单-标点.md"], 1, "FAIL"),
+    ("qc_assert 正则同义词组", ["qc_assert.py", "回归测试/夹具/正文-干净.md", "回归测试/夹具/断言清单-正则.md"], 0, "PASS"),
+    ("qc_rewrite 放行实质改动", ["qc_rewrite.py", "回归测试/夹具/正文-干净.md", "回归测试/夹具/改后-实质.md"], 0, "PASS"),
+    ("qc_compliance 拦截敏感词与工程词", ["qc_compliance.py", "回归测试/夹具/正文-有问题.md"], 1, "BLOCK"),
+    ("qc_compliance 放行干净稿", ["qc_compliance.py", "回归测试/夹具/正文-干净.md"], 0, "PASS"),
+    ("qc_stats 腔调句式检出", ["qc_stats.py", "回归测试/夹具/正文-有问题.md"], 0, "AI 腔调句式"),
+    ("qc_check 禁词检出", ["qc_check.py", "回归测试/夹具/正文-有问题.md"], None, "瞳孔骤缩"),
+]
+
+
+def main() -> int:
+    失败 = 0
+    for 名, 命令, 期望码, 须含 in 用例:
+        码, 出 = 跑(命令)
+        码ok = (期望码 is None) or (码 == 期望码)
+        含ok = 须含 in 出
+        状态 = "PASS" if (码ok and 含ok) else "FAIL"
+        if 状态 == "FAIL":
+            失败 += 1
+        print(f"[{状态}] {名}（退出码 {码}，期望 {期望码}；须含「{须含}」：{'有' if 含ok else '无'}）")
+        if 状态 == "FAIL":
+            print("  输出尾部：" + 出.strip().splitlines()[-1][:120] if 出.strip() else "  无输出")
+    print(f"\n回归结果：{len(用例) - 失败}/{len(用例)} 通过。")
+    if 失败:
+        print("结论：BLOCK —— 有用例退化，修复后再合并本轮迭代。")
+        return 1
+    print("结论：PASS —— 工作台脚本层无退化。")
+    return 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

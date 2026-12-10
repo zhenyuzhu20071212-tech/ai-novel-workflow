@@ -58,8 +58,23 @@ def 读断言(路径: str) -> list[list[str]]:
             continue
         s = re.sub(r"^(?:[-*•]|\d+[.、．)）])\s*", "", s).strip()
         if s:
-            断言.append([p.strip() for p in s.split("|")])
+            # 字段分隔符为「空格|空格」，正则里的 |（如 re:尸体|遗体）不带空格，不会被误切
+            断言.append([p.strip() for p in re.split(r"\s\|\s", s)])
     return 断言
+
+
+def 找位置(正文: str, 词: str) -> int:
+    """词以 re: 开头按正则找（防同义词绕过，如 re:尸体|遗体|尸身），否则逐字找。"""
+    if 词.startswith("re:"):
+        m = re.search(词[3:], 正文)
+        return m.start() if m else -1
+    return 正文.find(去空白(词))
+
+
+def 数次数(正文: str, 词: str) -> int:
+    if 词.startswith("re:"):
+        return len(re.findall(词[3:], 正文))
+    return 正文.count(去空白(词))
 
 
 def 判定(正文: str, 总汉字: int, 字段: list[str]) -> tuple[str, str]:
@@ -71,8 +86,7 @@ def 判定(正文: str, 总汉字: int, 字段: list[str]) -> tuple[str, str]:
         return "MANUAL", f"语义断言待审查模型引原文核对：{说明}"
 
     if 类型 == "BEFORE" and len(字段) >= 3:
-        a, b = 去空白(字段[1]), 去空白(字段[2])
-        pa, pb = 正文.find(a), 正文.find(b)
+        pa, pb = 找位置(正文, 字段[1]), 找位置(正文, 字段[2])
         if pa < 0:
             return "FAIL", f"「{字段[1]}」未出现，无法满足先于「{字段[2]}」：{说明}"
         if pb < 0:
@@ -82,8 +96,7 @@ def 判定(正文: str, 总汉字: int, 字段: list[str]) -> tuple[str, str]:
         return "FAIL", f"顺序反了：「{字段[1]}」第 {汉字序位(正文, pa)} 汉字，「{字段[2]}」第 {汉字序位(正文, pb)} 汉字：{说明}"
 
     if 类型 == "NOTBEFORE" and len(字段) >= 3:
-        a, b = 去空白(字段[1]), 去空白(字段[2])
-        pa, pb = 正文.find(a), 正文.find(b)
+        pa, pb = 找位置(正文, 字段[1]), 找位置(正文, 字段[2])
         if pa < 0:
             return "PASS", f"「{字段[1]}」未出现，未提前揭晓：{说明}"
         if pb < 0:
@@ -93,12 +106,12 @@ def 判定(正文: str, 总汉字: int, 字段: list[str]) -> tuple[str, str]:
         return "FAIL", f"「{字段[1]}」在界标「{字段[2]}」之前就出现（第 {汉字序位(正文, pa)} 汉字），提前剧透：{说明}；证据：…{片段(正文, pa)}…"
 
     if 类型 == "WITHIN" and len(字段) >= 3:
-        词 = 去空白(字段[1])
+        词 = 字段[1]
         try:
             限 = int(re.sub(r"\D", "", 字段[2]) or 0)
         except ValueError:
             return "FAIL", f"WITHIN 的字数限解析不了：{字段[2]}"
-        p = 正文.find(词)
+        p = 找位置(正文, 词)
         if p < 0:
             return "FAIL", f"「{字段[1]}」未出现：{说明}"
         序 = 汉字序位(正文, p)
@@ -107,18 +120,17 @@ def 判定(正文: str, 总汉字: int, 字段: list[str]) -> tuple[str, str]:
         return "FAIL", f"「{字段[1]}」出现在第 {序} 汉字，超过限 {限}：{说明}"
 
     if 类型 == "COUNT" and len(字段) >= 3:
-        词 = 去空白(字段[1])
+        词 = 字段[1]
         m = re.match(r"^(>=|<=|==|>|<)\s*(\d+)$", 字段[2])
         if not m:
             return "FAIL", f"COUNT 比较式解析不了：{字段[2]}（应如 >=2）"
         op, n = m.group(1), int(m.group(2))
-        c = 正文.count(词)
+        c = 数次数(正文, 词)
         ok = {">=": c >= n, "<=": c <= n, "==": c == n, ">": c > n, "<": c < n}[op]
         return ("PASS" if ok else "FAIL"), f"「{字段[1]}」出现 {c} 次，要求 {op}{n}：{说明}"
 
     if 类型 == "ABSENT" and len(字段) >= 2:
-        词 = 去空白(字段[1])
-        p = 正文.find(词)
+        p = 找位置(正文, 字段[1])
         if p < 0:
             return "PASS", f"「{字段[1]}」未出现：{说明}"
         return "FAIL", f"「{字段[1]}」出现了（第 {汉字序位(正文, p)} 汉字）：{说明}；证据：…{片段(正文, p)}…"
