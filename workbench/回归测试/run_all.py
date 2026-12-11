@@ -31,6 +31,12 @@ def 跑(命令: list[str]) -> tuple[int, str]:
     ("qc_compliance 放行干净稿", ["qc_compliance.py", "回归测试/夹具/正文-干净.md"], 0, "PASS"),
     ("qc_stats 腔调句式检出", ["qc_stats.py", "回归测试/夹具/正文-有问题.md"], 0, "AI 腔调句式"),
     ("qc_check 禁词检出", ["qc_check.py", "回归测试/夹具/正文-有问题.md"], None, "瞳孔骤缩"),
+    ("qc_continuity 拦截死人开口/提前知情/重复段", ["qc_continuity.py", "回归测试/夹具/正文-连续性问题.md", "回归测试/夹具/连续性登记-问题.md"], 1, "提前知情"),
+    ("qc_continuity 放行干净稿", ["qc_continuity.py", "回归测试/夹具/正文-连续性干净.md", "回归测试/夹具/连续性登记-干净.md"], 0, "PASS"),
+    ("qc_loss 拦截数字丢失与限定词翻倍", ["qc_loss.py", "回归测试/夹具/改前-信息.md", "回归测试/夹具/改后-流失.md"], 1, "数字丢失"),
+    ("qc_loss 放行保真改稿", ["qc_loss.py", "回归测试/夹具/改前-信息.md", "回归测试/夹具/改后-保真.md"], 0, "PASS"),
+    ("qc_dialogue 台词归属与盲辨卷", ["qc_dialogue.py", "回归测试/夹具/正文-台词.md", "沈昭宁,柳氏,管家"], 0, "盲辨卷"),
+    ("qc_stats 平台排版体检输出", ["qc_stats.py", "回归测试/夹具/正文-有问题.md"], 0, "平台排版体检"),
 ]
 
 
