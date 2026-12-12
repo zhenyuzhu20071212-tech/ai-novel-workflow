@@ -37,6 +37,9 @@ def 跑(命令: list[str]) -> tuple[int, str]:
     ("qc_loss 放行保真改稿", ["qc_loss.py", "回归测试/夹具/改前-信息.md", "回归测试/夹具/改后-保真.md"], 0, "PASS"),
     ("qc_dialogue 台词归属与盲辨卷", ["qc_dialogue.py", "回归测试/夹具/正文-台词.md", "沈昭宁,柳氏,管家"], 0, "盲辨卷"),
     ("qc_stats 平台排版体检输出", ["qc_stats.py", "回归测试/夹具/正文-有问题.md"], 0, "平台排版体检"),
+    ("qc_continuity 拦截物件复活+线索休眠", ["qc_continuity.py", "回归测试/夹具/正文-物件线索.md", "回归测试/夹具/连续性登记-物件线索.md"], 1, "物件复活"),
+    ("qc_continuity 线索休眠WARN输出", ["qc_continuity.py", "回归测试/夹具/正文-物件线索.md", "回归测试/夹具/连续性登记-物件线索.md"], 1, "线索休眠"),
+    ("qc_continuity 物件否定语境降WARN", ["qc_continuity.py", "回归测试/夹具/正文-物件线索.md", "回归测试/夹具/连续性登记-物件线索.md"], 1, "否定/试图语境"),
 ]
 
 
