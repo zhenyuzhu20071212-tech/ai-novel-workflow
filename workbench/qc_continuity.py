@@ -2,16 +2,25 @@
 # 查四类「编译器式」硬矛盾：死人复活说话、人物提前知情、跨节重复段落、登记表陈旧；
 # 可选查在场名单外人物开口。语义层矛盾仍归盲读/六域审稿，本脚本只做确定性判定。
 # 迭代第3轮增补（借鉴 NovelOS/Writing Workbench 的物件状态与休眠线索检查、story-skills 覆盖率报告）：
-# 物件丢失/损毁/封存后无交代再被使用、线索休眠超允许间隔、覆盖不足时结论降 WARN 不作放行依据。
+# 物件丢失/损毁/封存后无交代再被使用、线索休眠超允许间隔、覆盖不足结论。
+# 第3轮双审裁决（WorkBuddy 补审 7.4/10）Blocker 修复：
+# B1 覆盖不足建模为独立结论 COVERAGE_HOLD（非 WARN、不可申诉推进、打包拦截）；
+# B2 物件登记上限 5 件：BLOCK 类不占上限、超限整表打回不截断（全部物件照查）；
+# B3 覆盖确认绑定篇目+正文哈希+时间戳，校验器验算；覆盖率由分节解析独立核算，不认自报。
 # 用法：python3 qc_continuity.py 正文.md 连续性登记表.md
+#       python3 qc_continuity.py --make-confirmation 正文.md 篇目名   # 生成绑定式覆盖确认行
 # 登记表格式见 13-连续性登记表模板.md（Markdown 表格或 DEAD/KNOWS/CAST 管道行均可）。
-# 退出码：0=PASS/WARN，1=有 BLOCK。
+# 结论与退出码：0=PASS，1=BLOCK，3=COVERAGE_HOLD（覆盖不足，未判定），2=用法错误。
+# COVERAGE_HOLD 裁决路径：总控无权豁免/申诉推进；唯一出路是补分节、补登记或写有效覆盖确认后重跑至 PASS/BLOCK；
+# 投稿打包（export_pack）遇 COVERAGE_HOLD 必须拦截，不得导出投稿包。
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
 import difflib
+import hashlib
 import re
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 汉字 = re.compile(r"[一-鿿]")
@@ -309,28 +318,67 @@ def 查线索休眠(线索表, 总节):
     return 问题
 
 
+def 正文哈希(文本: str) -> str:
+    """正文指纹：只取汉字序列的 sha256 前 12 位（标点/排版改动不失效，正文实质改动即失效）。"""
+    return hashlib.sha256("".join(汉字.findall(文本)).encode("utf-8")).hexdigest()[:12]
+
+
+def 验覆盖确认(登记文本: str, 正文文本: str, 正文路径: str):
+    """B3：覆盖确认须绑定篇目+正文哈希+时间戳，防明文口令复制复用。
+    合法格式：覆盖确认：已核确实无登记项｜篇目：<名>｜哈希：<12位>｜时间：YYYY-MM-DD HH:MM
+    返回 (是否有效, 说明)。旧式无绑定口令一律无效。"""
+    m = re.search(r"覆盖确认[：:]\s*已核确实无登记项\s*[｜|]\s*篇目[：:]\s*([^｜|\n]+?)\s*[｜|]\s*哈希[：:]\s*([0-9a-fA-F]{12})\s*[｜|]\s*时间[：:]\s*(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})", 登记文本)
+    if not m:
+        if "覆盖确认" in 登记文本:
+            return False, "覆盖确认存在但未绑定篇目/哈希/时间戳（旧式明文口令已作废），用 --make-confirmation 重新生成"
+        return False, "无覆盖确认"
+    篇目, 哈希, 时间 = m.group(1).strip(), m.group(2).lower(), m.group(3)
+    if 哈希 != 正文哈希(正文文本):
+        return False, f"覆盖确认哈希与当前正文不符（确认绑定 {哈希}，正文实际 {正文哈希(正文文本)}）——疑似复用旧篇确认或正文已改，重新核查后生成"
+    文件名 = Path(正文路径).stem
+    if 篇目 not in 正文文本[:200] and 篇目 not in 文件名 and 文件名 not in 篇目:
+        return False, f"覆盖确认篇目「{篇目}」与正文标题/文件名不符——疑似串篇复用"
+    try:
+        t = datetime.strptime(时间.replace("T", " "), "%Y-%m-%d %H:%M")
+    except ValueError:
+        return False, "覆盖确认时间戳无法解析"
+    if t > datetime.now() + timedelta(days=1):
+        return False, "覆盖确认时间戳在未来，无效"
+    return True, f"覆盖确认有效（篇目 {篇目}，哈希 {哈希}，{时间}）"
+
+
 def main() -> int:
+    if len(sys.argv) >= 2 and sys.argv[1] == "--make-confirmation":
+        if len(sys.argv) < 4:
+            print("用法：python3 qc_continuity.py --make-confirmation 正文.md 篇目名")
+            return 2
+        文本 = 读文本(sys.argv[2])
+        print(f"覆盖确认：已核确实无登记项｜篇目：{sys.argv[3]}｜哈希：{正文哈希(文本)}｜时间：{datetime.now():%Y-%m-%d %H:%M}")
+        return 0
     if len(sys.argv) < 3:
         print("用法：python3 qc_continuity.py 正文.md 连续性登记表.md")
         return 2
-    节表 = 分节(读文本(sys.argv[1]))
+    正文文本 = 读文本(sys.argv[1])
+    节表 = 分节(正文文本)
     登记文本 = 读文本(sys.argv[2])
     死表, 知情表, 在场表, 最近更新, 复沓豁免, 物件表, 线索表 = 解析登记表(登记文本)
-    # 覆盖确认（迭代第3轮千问 Blocker 修复）：登记为空时，总控须在登记表写明
-    # 「覆盖确认：已核确实无登记项」才算「确实没有」；没写=「没扫出来」，结论降 WARN 不放行。
-    有覆盖确认 = "覆盖确认" in 登记文本 and ("确实无" in 登记文本 or "N/A" in 登记文本)
+    # 覆盖确认（B3 绑定式）：登记为空时须有绑定篇目+哈希+时间戳的有效确认才算「确实没有」。
+    有覆盖确认, 确认说明 = 验覆盖确认(登记文本, 正文文本, sys.argv[1])
     段落 = 段落清单(节表)
     总节 = 节表[-1][0] if 节表 else 0
-    # 覆盖率报告（迭代第3轮）：先报实际覆盖，再给结论；覆盖不足的 PASS 不成立（防空登记假放行）
+    # 覆盖率报告（B3）：覆盖数字由本脚本分节解析与登记表解析独立核算；
+    # 登记表内任何自报覆盖率/自报节数一律忽略，不参与判定。
     覆盖不足 = 总节 <= 1 or (not (死表 or 知情表 or 在场表 or 物件表 or 线索表) and not 有覆盖确认)
-    print(f"覆盖：正文解析 {len(节表)} 节（末节号 {总节}）、{len(段落)} 段；登记：生死 {len(死表)} 条、知情 {len(知情表)} 条、在场 {len(在场表)} 节、物件 {len(物件表)} 条、线索 {len(线索表)} 条、最近更新节号 {最近更新}")
+    print(f"覆盖（脚本独立核算）：正文解析 {len(节表)} 节（末节号 {总节}）、{len(段落)} 段；登记：生死 {len(死表)} 条、知情 {len(知情表)} 条、在场 {len(在场表)} 节、物件 {len(物件表)} 条、线索 {len(线索表)} 条、最近更新节号 {最近更新}")
+    if re.search(r"覆盖率\s*[:：]?\s*\d+\s*%", 登记文本):
+        print("[覆盖] 登记表含自报覆盖率，已忽略——覆盖只认脚本解析结果（B3）")
     if 总节 <= 1:
-        print("[WARN] 正文未检出分节标记，节号类检查退化为全文一节——请按 1./2./3. 或 第X节 分节后再跑")
+        print("[COVERAGE_HOLD] 正文未检出分节标记，节号类检查无法判定——请按 1./2./3. 或 第X节 分节后再跑")
     if not (死表 or 知情表 or 在场表 or 物件表 or 线索表):
         if 有覆盖确认:
-            print("[覆盖确认] 登记表为空但总控已写明「覆盖确认：已核确实无登记项」——按确实没有处理，结论可为 PASS；确认不实由总控负责")
+            print(f"[覆盖确认] {确认说明}——登记为空按确实没有处理，结论可为 PASS；确认不实由总控负责")
         else:
-            print("[WARN] 登记表为空且无覆盖确认：只跑重复段落检查。确实无登记项时总控须在登记表写「覆盖确认：已核确实无登记项」，否则结论降 WARN 不得标记通过")
+            print(f"[COVERAGE_HOLD] 登记表为空且{确认说明}：只跑重复段落检查，结论为 COVERAGE_HOLD（未判定）。确实无登记项时用 --make-confirmation 生成绑定确认行写入登记表")
 
     全部人物 = sorted({名 for 名, _ in 死表} | {名 for 名, _, _ in 知情表} | {名 for 名单 in 在场表.values() for 名 in 名单})
     问题 = []
@@ -338,7 +386,18 @@ def main() -> int:
     问题 += 查死人(段落, 死表)
     问题 += 查知情(段落, 知情表)
     问题 += 查在场(段落, 在场表, 全部人物)
-    问题 += 查物件(段落, 物件表)
+    物件问题 = 查物件(段落, 物件表)
+    问题 += 物件问题
+    # B2 物件登记上限 5 件：全部物件照查不截断（滚动覆盖挤出早期 BLOCK 的后门封死）；
+    # 已产出 BLOCK 的物件不占上限；非 BLOCK 类物件超过 5 件 = 登记表整表打回瘦身（BLOCK 级处置）。
+    if len(物件表) > 5:
+        有block物件 = {名 for 名, _状态, _节 in 物件表
+                       if any(lv == "BLOCK" and m.startswith(f"物件复活：{名} ") for lv, m in 物件问题)}
+        非block数 = len(物件表) - len(有block物件)
+        if 非block数 > 5:
+            问题.append(("BLOCK", f"物件登记超限打回：登记 {len(物件表)} 件，其中非 BLOCK 类 {非block数} 件超过上限 5 件（BLOCK 类 {len(有block物件)} 件不占上限）——整表打回，只保留关键信物/证物 ≤5 件后重跑；超限不截断、全部物件已照查"))
+        else:
+            问题.append(("WARN", f"物件登记 {len(物件表)} 件超过名义上限 5 件，但超额部分均为 BLOCK 类（不占上限）——先修 BLOCK，登记表瘦身至 ≤5 件后再定稿"))
     问题 += 查线索休眠(线索表, 总节)
     if 最近更新 is not None and 最近更新 < 总节:
         后段人物 = {名 for 名 in 全部人物 if any(n > 最近更新 and 名 in s for n, _ln, s in 段落)}
@@ -355,8 +414,10 @@ def main() -> int:
         print(f"\n结论：BLOCK —— {len(blocks)} 处确定性连续性矛盾，修复或走变更单更新登记表后重跑。")
         return 1
     if 覆盖不足:
-        print(f"\n结论：WARN（覆盖不足）—— 未检出确定性矛盾，但分节或登记覆盖不足，本结论不得作定稿放行依据；补分节/登记后重跑（WARN {len(warns)} 条）。")
-        return 0
+        # B1：COVERAGE_HOLD 是独立结论（未判定），不是 WARN——不可申诉推进、不可作放行依据、
+        # 投稿打包必须拦截；总控裁决路径只有补覆盖后重跑至 PASS/BLOCK，无豁免通道。
+        print(f"\n结论：COVERAGE_HOLD —— 覆盖不足，本篇连续性未判定（不是 WARN、不可申诉推进、不得打包投稿）；补分节/登记或有效覆盖确认后重跑（WARN {len(warns)} 条）。")
+        return 3
     print(f"\n结论：PASS —— 无确定性连续性矛盾（WARN {len(warns)} 条须人工过目）。语义层矛盾仍归盲读与六域审稿。")
     return 0
 

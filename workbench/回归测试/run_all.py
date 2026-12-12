@@ -40,6 +40,13 @@ def 跑(命令: list[str]) -> tuple[int, str]:
     ("qc_continuity 拦截物件复活+线索休眠", ["qc_continuity.py", "回归测试/夹具/正文-物件线索.md", "回归测试/夹具/连续性登记-物件线索.md"], 1, "物件复活"),
     ("qc_continuity 线索休眠WARN输出", ["qc_continuity.py", "回归测试/夹具/正文-物件线索.md", "回归测试/夹具/连续性登记-物件线索.md"], 1, "线索休眠"),
     ("qc_continuity 物件否定语境降WARN", ["qc_continuity.py", "回归测试/夹具/正文-物件线索.md", "回归测试/夹具/连续性登记-物件线索.md"], 1, "否定/试图语境"),
+    # 第3轮双审 Blocker 验收（B1/B2/B3）
+    ("B1 空登记旧口令结论COVERAGE_HOLD", ["qc_continuity.py", "回归测试/夹具/正文-连续性干净.md", "回归测试/夹具/登记-空口令.md"], 3, "COVERAGE_HOLD"),
+    ("B1 打包拦截COVERAGE_HOLD", ["export_pack.py", "回归测试/夹具/打包拦截篇"], 3, "拦截"),
+    ("B2 六件物件复活第6件仍BLOCK", ["qc_continuity.py", "回归测试/夹具/正文-物件超限.md", "回归测试/夹具/登记-物件超限.md"], 1, "物件复活：荷包"),
+    ("B2 非BLOCK物件超5整表打回", ["qc_continuity.py", "回归测试/夹具/正文-物件提及超限.md", "回归测试/夹具/登记-物件超限.md"], 1, "物件登记超限打回"),
+    ("B3 绑定覆盖确认有效PASS", ["qc_continuity.py", "回归测试/夹具/正文-连续性干净.md", "回归测试/夹具/登记-覆盖确认有效.md"], 0, "覆盖确认有效"),
+    ("B3 复用旧篇覆盖确认不PASS", ["qc_continuity.py", "回归测试/夹具/正文-连续性干净.md", "回归测试/夹具/登记-覆盖确认复用.md"], 3, "哈希与当前正文不符"),
 ]
 
 
